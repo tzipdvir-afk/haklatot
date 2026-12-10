@@ -17,6 +17,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -94,7 +101,9 @@ fun TranscriptScreen(
     onCopy: () -> Unit,
     onShare: () -> Unit,
     onBack: () -> Unit,
+    onSummarize: (SummaryKind) -> Unit,
 ) {
+    var summaryMenu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("→ חזרה", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Navy.Accent) }
@@ -103,6 +112,18 @@ fun TranscriptScreen(
             TextButton(onClick = onShare) { Text("שתף", fontSize = 16.sp, color = Navy.Ink) }
         }
         Text("תמלול: $title", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(vertical = 6.dp))
+        Box {
+            Button(onClick = { summaryMenu = true }, colors = accentButton()) { Text("✨ סכם ב-Claude", fontSize = 16.sp) }
+            DropdownMenu(expanded = summaryMenu, onDismissRequest = { summaryMenu = false }) {
+                SummaryKind.entries.forEach { kind ->
+                    DropdownMenuItem(
+                        text = { Text(kind.label, fontSize = 17.sp) },
+                        onClick = { summaryMenu = false; onSummarize(kind) },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             SelectionContainer {
                 Text(text, fontSize = 17.sp, lineHeight = 27.sp)
@@ -110,4 +131,11 @@ fun TranscriptScreen(
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+/** The three summary types of the "סיכום-שיעור-מתמלול" skill in Claude. [request] starts the message sent to Claude. */
+enum class SummaryKind(val label: String, val request: String) {
+    GROOM("סיכום לחתן (וואטסאפ)", "סכם לחתן"),
+    STUDENTS("סיכום לתלמידים (PDF)", "סכם לתלמידים"),
+    TORAH("סיכום שיעור תורני", "סכם שיעור תורני"),
 }

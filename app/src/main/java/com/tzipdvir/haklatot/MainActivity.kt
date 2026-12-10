@@ -103,6 +103,7 @@ import com.tzipdvir.haklatot.transcribe.TranscriptStore
 import com.tzipdvir.haklatot.transcribe.TranscriptionManager
 import com.tzipdvir.haklatot.ui.TranscriptPanel
 import com.tzipdvir.haklatot.ui.TranscriptScreen
+import com.tzipdvir.haklatot.ui.SummaryKind
 
 class MainActivity : ComponentActivity() {
 
@@ -214,6 +215,7 @@ class MainActivity : ComponentActivity() {
                                 onCopy = { copyTranscript() },
                                 onShare = { shareTranscript(shownTranscript) },
                                 onBack = { transcriptView = null },
+                                onSummarize = { summarizeWithClaude(shownTranscript, it) },
                             )
                         }
                     } else if (open != null) {
@@ -366,6 +368,23 @@ class MainActivity : ComponentActivity() {
             send.putExtra(Intent.EXTRA_TEXT, transcriptText)
         }
         runCatching { startActivity(Intent.createChooser(send, "שיתוף התמלול")) }
+    }
+
+    /**
+     * Sends the transcript to the Claude app with a request that starts the matching summary skill.
+     * If the Claude app is not installed, Android's share sheet opens instead.
+     */
+    private fun summarizeWithClaude(rec: Recording, kind: SummaryKind) {
+        val message = kind.request + " – לפי הסקיל \"סיכום-שיעור-מתמלול\".\n" +
+            "שם ההקלטה: ${rec.title}\n\n" + transcriptText
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, message)
+            .putExtra(Intent.EXTRA_SUBJECT, "${kind.label}: ${rec.title}")
+        val direct = Intent(send).setPackage(CLAUDE_PACKAGE)
+        val ok = runCatching { startActivity(direct) }.isSuccess
+        if (!ok) runCatching { startActivity(Intent.createChooser(send, "שלח לסיכום")) }
+            .onFailure { infoMessage = "לא נמצאה אפליקציה לשליחה." }
     }
 
     private fun startRecording() {
@@ -929,5 +948,8 @@ class MainActivity : ComponentActivity() {
     private companion object {
         /** Gmail's attachment limit. */
         const val LARGE_FILE_BYTES = 25L * 1000 * 1000
+
+        /** The Claude app for Android. */
+        const val CLAUDE_PACKAGE = "com.anthropic.claude"
     }
 }
