@@ -77,6 +77,7 @@ class RecordingsStore(private val context: Context) {
     fun forgetExtras(id: Long) {
         Waveforms.file(context, id).delete()
         RecordingMetaStore(context).remove(id)
+        com.tzipdvir.haklatot.transcribe.TranscriptStore(context).delete(id)
     }
 
     /** Android 11+: system dialog asking the user to allow changing a file the app no longer "owns". */

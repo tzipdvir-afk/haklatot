@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Used ONLY to check GitHub for a newer version and download it. No user data is ever sent. -->
+    <!-- Internet: (1) checking GitHub for a newer version and downloading it;
+         (2) transcription – a recording is sent to Google Gemini ONLY when the user presses "transcribe". -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lets the app open Android's installer for a downloaded update (the user still confirms). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

@@ -72,6 +72,7 @@ fun PlaybackScreen(
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onBack: () -> Unit,
+    transcriptPanel: @Composable () -> Unit = {},
 ) {
     // While the finger drags on the waveform, show the dragged position.
     var dragFraction by remember { mutableStateOf<Float?>(null) }
@@ -145,6 +146,9 @@ fun PlaybackScreen(
             ActionPill("שנה שם", Navy.Ink, onRename)
             ActionPill("מחק", Navy.Rec, onDelete)
         }
+        Spacer(Modifier.height(24.dp))
+        transcriptPanel()
+        Spacer(Modifier.height(16.dp))
     }
 }
 

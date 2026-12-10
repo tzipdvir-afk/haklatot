@@ -96,6 +96,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.content.ClipboardManager
+import com.tzipdvir.haklatot.transcribe.TranscribeSettings
+import com.tzipdvir.haklatot.transcribe.TranscribeState
+import com.tzipdvir.haklatot.transcribe.TranscriptStore
+import com.tzipdvir.haklatot.transcribe.TranscriptionManager
+import com.tzipdvir.haklatot.ui.TranscriptPanel
+import com.tzipdvir.haklatot.ui.TranscriptScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -136,6 +143,15 @@ class MainActivity : ComponentActivity() {
     private var batteryOk by mutableStateOf(true)
     private var askBattery by mutableStateOf(false)
 
+    // Transcription
+    private var apiKeyTail by mutableStateOf<String?>(null)
+    private var vocabText by mutableStateOf("")
+    private var transcribedIds by mutableStateOf<Set<Long>>(emptySet())
+    private var transcriptView by mutableStateOf<Recording?>(null)
+    private var transcriptText by mutableStateOf("")
+    private lateinit var transcribeSettings: TranscribeSettings
+    private lateinit var transcripts: TranscriptStore
+
     private lateinit var installer: UpdateInstaller
     private lateinit var store: RecordingsStore
     private lateinit var settings: RecorderSettings
@@ -153,6 +169,10 @@ class MainActivity : ComponentActivity() {
         installer = UpdateInstaller(applicationContext)
         store = RecordingsStore(applicationContext)
         settings = RecorderSettings(applicationContext)
+        transcribeSettings = TranscribeSettings(applicationContext)
+        transcripts = TranscriptStore(applicationContext)
+        apiKeyTail = transcribeSettings.apiKey.takeIf { it.isNotBlank() }?.takeLast(4)
+        vocabText = transcribeSettings.vocabularyText
         bitrate = settings.bitrateKbps
         autoStop = settings.autoStopOnSilence
         playSpeed = getSharedPreferences("player", MODE_PRIVATE).getFloat("speed", 1f)
@@ -184,7 +204,19 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     val open = nowPlaying
-                    if (open != null) {
+                    val shownTranscript = transcriptView
+                    if (shownTranscript != null) {
+                        BackHandler { transcriptView = null }
+                        Column(Modifier.safeDrawingPadding()) {
+                            TranscriptScreen(
+                                title = shownTranscript.title,
+                                text = transcriptText,
+                                onCopy = { copyTranscript() },
+                                onShare = { shareTranscript(shownTranscript) },
+                                onBack = { transcriptView = null },
+                            )
+                        }
+                    } else if (open != null) {
                         BackHandler { closePlayer() }
                         Column(Modifier.safeDrawingPadding()) {
                             PlaybackScreen(
@@ -202,6 +234,19 @@ class MainActivity : ComponentActivity() {
                                 onRename = { renameTarget = open },
                                 onDelete = { deleteTarget = open },
                                 onBack = { closePlayer() },
+                                transcriptPanel = {
+                                    val tStates by TranscriptionManager.states.collectAsState()
+                                    val tState = tStates[open.id]
+                                    LaunchedEffect(tState) { if (tState is TranscribeState.Done) refreshTranscribed() }
+                                    TranscriptPanel(
+                                        state = tStates[open.id],
+                                        hasTranscript = open.id in transcribedIds,
+                                        hasKey = apiKeyTail != null,
+                                        onStart = { startTranscription(open) },
+                                        onOpen = { openTranscript(open) },
+                                        onOpenSettings = { closePlayer(); showSettings = true },
+                                    )
+                                },
                             )
                         }
                         ManageDialogs()
@@ -220,6 +265,19 @@ class MainActivity : ComponentActivity() {
                                 onOpenAppSettings = { openAppSettings() },
                                 onShareLog = { shareLog() },
                                 onBack = { showSettings = false },
+                                keyTail = apiKeyTail,
+                                vocabulary = vocabText,
+                                onSaveKey = {
+                                    transcribeSettings.apiKey = it
+                                    apiKeyTail = it.trim().takeLast(4)
+                                    EventLog.add("נשמר מפתח API לתמלול")
+                                },
+                                onClearKey = { transcribeSettings.apiKey = ""; apiKeyTail = null },
+                                onVocabulary = { vocabText = it; transcribeSettings.vocabularyText = it },
+                                onResetVocabulary = {
+                                    vocabText = TranscribeSettings.DEFAULT_VOCABULARY.joinToString("\n")
+                                    transcribeSettings.vocabularyText = vocabText
+                                },
                             )
                         }
                     } else {
@@ -240,12 +298,74 @@ class MainActivity : ComponentActivity() {
     private fun refreshList() {
         lifecycleScope.launch {
             recordings = withContext(Dispatchers.IO) { runCatching { store.list() }.getOrDefault(recordings) }
+            refreshTranscribed()
             // Keep the open playback screen in sync (e.g. after renaming).
             nowPlaying?.let { cur -> recordings.firstOrNull { it.id == cur.id }?.let { nowPlaying = it } }
             freeBytes = withContext(Dispatchers.IO) {
                 runCatching { StatFs(Environment.getExternalStorageDirectory().path).availableBytes }.getOrNull()
             }
         }
+    }
+
+    // ---------- transcription ----------
+
+    private fun refreshTranscribed() {
+        val list = recordings
+        lifecycleScope.launch {
+            transcribedIds = withContext(Dispatchers.IO) { list.filter { transcripts.exists(it.id) }.map { it.id }.toSet() }
+        }
+    }
+
+    private fun startTranscription(rec: Recording) {
+        if (apiKeyTail == null) {
+            infoMessage = "כדי לתמלל צריך להזין פעם אחת מפתח API: הגדרות (גלגל השיניים) ← תמלול."
+            return
+        }
+        TranscriptionManager.start(applicationContext, rec)
+    }
+
+    /** From the list menu: show the transcript if there is one, otherwise start transcribing. */
+    private fun transcribeFromList(rec: Recording) {
+        when {
+            TranscriptionManager.isRunning(rec.id) -> infoMessage = "התמלול של ההקלטה הזו כבר רץ."
+            rec.id in transcribedIds -> openTranscript(rec)
+            else -> {
+                startTranscription(rec)
+                if (apiKeyTail != null) infoMessage = "התמלול התחיל. ההתקדמות מופיעה ברשימה, מתחת לשם ההקלטה."
+            }
+        }
+    }
+
+    private fun openTranscript(rec: Recording) {
+        lifecycleScope.launch {
+            val text = withContext(Dispatchers.IO) { transcripts.read(rec.id) }
+            if (text == null) {
+                infoMessage = "לא מצאתי את קובץ התמלול."
+                refreshTranscribed()
+            } else {
+                transcriptText = text
+                closePlayer()
+                transcriptView = rec
+            }
+        }
+    }
+
+    private fun copyTranscript() {
+        getSystemService(ClipboardManager::class.java)
+            .setPrimaryClip(ClipData.newPlainText("תמלול", transcriptText))
+    }
+
+    /** Shares the .txt file (WhatsApp etc. send it as a document); falls back to plain text. */
+    private fun shareTranscript(rec: Recording) {
+        val uri = transcripts.visibleUri(rec.id)
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "תמלול: ${rec.title}")
+        if (uri != null) {
+            send.putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            send.clipData = ClipData.newRawUri(rec.title, uri)
+        } else {
+            send.putExtra(Intent.EXTRA_TEXT, transcriptText)
+        }
+        runCatching { startActivity(Intent.createChooser(send, "שיתוף התמלול")) }
     }
 
     private fun startRecording() {
@@ -552,6 +672,9 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun HomeScreen() {
         val status by RecordingState.status.collectAsState()
+        val tStates by TranscriptionManager.states.collectAsState()
+        // When a transcription finishes, mark it in the list.
+        LaunchedEffect(tStates.values.count { it is TranscribeState.Done }) { refreshTranscribed() }
 
         LaunchedEffect(status.savedCount) { if (status.savedCount > 0) refreshList() }
         LaunchedEffect(status.endMessage) { status.endMessage?.let { infoMessage = it } }
@@ -656,12 +779,20 @@ class MainActivity : ComponentActivity() {
                 item { Text("לא נמצאו הקלטות בשם הזה", fontSize = 16.sp, modifier = Modifier.padding(12.dp)) }
             }
             items(shown, key = { it.id }) { rec ->
+                val t = tStates[rec.id]
                 RecordingRow(
                     rec,
                     onClick = { play(rec) },
                     onShare = { requestShare(rec) },
                     onRename = { renameTarget = rec },
                     onDelete = { deleteTarget = rec },
+                    transcriptLabel = when {
+                        t is TranscribeState.Running -> if (t.total > 1) "מתמלל… חלק ${t.part} מתוך ${t.total}" else "מתמלל…"
+                        t is TranscribeState.Failed -> "התמלול נכשל – פתח את ההקלטה לפרטים"
+                        rec.id in transcribedIds -> "📝 יש תמלול"
+                        else -> null
+                    },
+                    onTranscribe = { transcribeFromList(rec) },
                 )
             }
 

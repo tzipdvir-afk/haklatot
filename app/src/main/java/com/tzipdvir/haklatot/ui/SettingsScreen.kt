@@ -15,6 +15,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -40,6 +46,12 @@ fun SettingsScreen(
     onOpenAppSettings: () -> Unit,
     onShareLog: () -> Unit,
     onBack: () -> Unit,
+    keyTail: String?,
+    vocabulary: String,
+    onSaveKey: (String) -> Unit,
+    onClearKey: () -> Unit,
+    onVocabulary: (String) -> Unit,
+    onResetVocabulary: () -> Unit,
 ) {
     Column(
         Modifier
@@ -91,6 +103,41 @@ fun SettingsScreen(
             Spacer(Modifier.padding(4.dp))
             Switch(checked = autoStop, onCheckedChange = onAutoStop)
         }
+
+        HorizontalDivider()
+
+        Text("תמלול", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "התמלול נעשה בשירות Gemini של גוגל: ההקלטה נשלחת לגוגל רק כשלוחצים \"תמלל\". " +
+                "במסלול החינמי גוגל רשאית להשתמש בתוכן לשיפור השירות; במסלול בתשלום – לא.",
+            fontSize = 14.sp,
+        )
+        if (keyTail != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("✓ מפתח API שמור (מסתיים ב-$keyTail)", fontSize = 16.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = onClearKey) { Text("מחק מפתח") }
+            }
+        } else {
+            var draft by remember { mutableStateOf("") }
+            Text("מפתח API (מ-Google AI Studio). הוא נשמר רק בטלפון הזה.", fontSize = 14.sp)
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it.trim() },
+                singleLine = true,
+                placeholder = { Text("הדבק כאן את המפתח") },
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(onClick = { onSaveKey(draft); draft = "" }, enabled = draft.length >= 20) { Text("שמור מפתח") }
+        }
+        Text("מונחים לזיהוי (מונח בכל שורה)", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("עוזר לתמלול לכתוב נכון מילים מיוחדות: מונחי הלכה, שמות של רבנים ומקומות.", fontSize = 14.sp)
+        OutlinedTextField(
+            value = vocabulary,
+            onValueChange = onVocabulary,
+            modifier = Modifier.fillMaxWidth().height(180.dp),
+        )
+        TextButton(onClick = onResetVocabulary) { Text("החזר לרשימה המקורית") }
 
         HorizontalDivider()
 
