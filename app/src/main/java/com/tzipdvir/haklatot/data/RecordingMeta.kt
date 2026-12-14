@@ -19,6 +19,8 @@ data class RecordingMeta(
     /** Background noise level (dBFS, 10th percentile of per-second levels). Null if unknown. */
     val noiseDb: Int? = null,
     val stopReason: StopReason? = null,
+    /** Brought in from another file (audio or video) rather than recorded here. */
+    val imported: Boolean = false,
 )
 
 /** Small key-value store for [RecordingMeta] (SharedPreferences, one JSON per recording). */
@@ -33,6 +35,7 @@ class RecordingMetaStore(context: Context) {
                 noiseDb = if (o.has("noise")) o.getInt("noise") else null,
                 stopReason = o.optString("reason").takeIf { it.isNotEmpty() }
                     ?.let { r -> runCatching { StopReason.valueOf(r) }.getOrNull() },
+                imported = o.optBoolean("imported", false),
             )
         }.getOrNull()
     }
@@ -45,6 +48,7 @@ class RecordingMetaStore(context: Context) {
         val o = JSONObject().put("bitrate", meta.bitrateKbps)
         meta.noiseDb?.let { o.put("noise", it) }
         meta.stopReason?.let { o.put("reason", it.name) }
+        if (meta.imported) o.put("imported", true)
         prefs.edit().putString(id.toString(), o.toString()).commit()
     }
 }

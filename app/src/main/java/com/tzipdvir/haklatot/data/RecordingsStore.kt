@@ -24,6 +24,7 @@ data class Recording(
     /** Background noise in dBFS (temporary diagnostic for choosing the silence threshold). */
     val noiseDb: Int? = null,
     val stopReason: StopReason? = null,
+    val imported: Boolean = false,
 )
 
 /**
@@ -38,6 +39,17 @@ class RecordingsStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("recordings", Context.MODE_PRIVATE)
 
     /** Creates a new, pending MP3 entry and returns its Uri. */
+    /** New pending MP3 for an imported file, named after the original (e.g. "הודעה קולית 12.mp3"). */
+    fun createPendingNamed(title: String): Uri {
+        val values = ContentValues().apply {
+            put(MediaStore.Audio.Media.DISPLAY_NAME, cleanName(title).ifBlank { "קובץ מיובא" } + ".mp3")
+            put(MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg")
+            put(MediaStore.Audio.Media.RELATIVE_PATH, RELATIVE_PATH)
+            put(MediaStore.Audio.Media.IS_PENDING, 1)
+        }
+        return resolver.insert(collection, values) ?: error("MediaStore insert failed")
+    }
+
     fun createPending(startMillis: Long, baseName: String): Uri {
         val stamp = SimpleDateFormat("dd.MM.yyyy – HH.mm", Locale.US).format(Date(startMillis))
         val base = cleanName(baseName).ifBlank { DEFAULT_BASE_NAME }
@@ -160,6 +172,7 @@ class RecordingsStore(private val context: Context) {
                 result += Recording(
                     noiseDb = meta?.noiseDb,
                     stopReason = meta?.stopReason,
+                    imported = meta?.imported == true,
                     id = id,
                     uri = ContentUris.withAppendedId(collection, id),
                     title = c.getString(nameCol).removeSuffix(".mp3"),

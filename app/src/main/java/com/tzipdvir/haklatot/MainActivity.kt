@@ -17,6 +17,10 @@ import com.tzipdvir.haklatot.ui.RenameDialog
 import com.tzipdvir.haklatot.ui.DeleteDialog
 import com.tzipdvir.haklatot.ui.LargeShareDialog
 import com.tzipdvir.haklatot.ui.GearButton
+import com.tzipdvir.haklatot.ui.ImportCard
+import com.tzipdvir.haklatot.importer.ImportManager
+import com.tzipdvir.haklatot.importer.ImportState
+import androidx.core.content.IntentCompat
 import com.tzipdvir.haklatot.ui.ListHeader
 import com.tzipdvir.haklatot.ui.Navy
 import androidx.compose.foundation.background
@@ -179,7 +183,10 @@ class MainActivity : ComponentActivity() {
         playSpeed = getSharedPreferences("player", MODE_PRIVATE).getFloat("speed", 1f)
 
         // A recording that was cut off (crash, phone restart, forced stop) is closed and kept.
-        if (!RecordingState.status.value.recording) {
+        if (savedInstanceState == null) handleSharedFile(intent)
+
+        // (Not while an import is writing its file – that file is "unfinished" on purpose.)
+        if (!RecordingState.status.value.recording && !ImportManager.busy) {
             lifecycleScope.launch {
                 val n = withContext(Dispatchers.IO) { runCatching { store.recoverUnfinished() }.getOrDefault(0) }
                 if (n > 0) {
@@ -397,6 +404,43 @@ class MainActivity : ComponentActivity() {
         RecordingService.start(this, name)
         customName = ""
         nameType = null
+    }
+
+    // ---------- import ----------
+
+    private val importPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { startImport(it) }
+    }
+
+    private fun pickImportFile() {
+        runCatching { importPicker.launch(arrayOf("audio/*", "video/*")) }
+            .onFailure { infoMessage = "לא נמצא בטלפון בוחר קבצים." }
+    }
+
+    private fun startImport(uri: Uri) {
+        if (!ImportManager.start(applicationContext, uri)) {
+            infoMessage = "ייבוא אחר עדיין רץ. אפשר לייבא את הקובץ הבא כשהוא יסתיים."
+        }
+    }
+
+    /** A file shared to the app from WhatsApp, My Files, Drive, etc. */
+    private fun handleSharedFile(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val uri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+        setIntent(Intent(this, MainActivity::class.java)) // don't import again after rotation
+        if (uri == null) {
+            infoMessage = "לא התקבל קובץ לייבוא."
+            return
+        }
+        closePlayer()
+        transcriptView = null
+        showSettings = false
+        startImport(uri)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleSharedFile(intent)
     }
 
     // ---------- share ----------
@@ -791,7 +835,10 @@ class MainActivity : ComponentActivity() {
                             Text(it, Modifier.padding(14.dp), fontSize = 16.sp, textAlign = TextAlign.Start)
                         }
                     }
-                    ListHeader(recordings.size, recordings.sumOf { it.sizeBytes }, freeBytes)
+                    val imp by ImportManager.state.collectAsState()
+                    LaunchedEffect(imp) { if (imp is ImportState.Done) refreshList() }
+                    imp?.let { ImportCard(it) { ImportManager.dismiss() } }
+                    ListHeader(recordings.size, recordings.sumOf { it.sizeBytes }, freeBytes) { pickImportFile() }
                     if (recordings.size > 3) SearchField(query) { query = it }
                     Spacer(Modifier.height(4.dp))
                 }

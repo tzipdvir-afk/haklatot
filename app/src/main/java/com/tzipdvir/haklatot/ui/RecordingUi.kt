@@ -186,20 +186,56 @@ fun NameChooser(type: String?, customName: String, onType: (String?) -> Unit, on
 // ---------- list ----------
 
 @Composable
-fun ListHeader(count: Int, totalBytes: Long, freeBytes: Long?) {
-    Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+fun ListHeader(count: Int, totalBytes: Long, freeBytes: Long?, onImport: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             if (count == 0) "עדיין אין הקלטות" else "כל ההקלטות ($count)",
             fontSize = 20.sp,
             fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.weight(1f),
         )
-        if (count > 0) {
-            Text(
-                formatSize(totalBytes) + (freeBytes?.let { " · ${formatSize(it)} פנויים" } ?: ""),
-                fontSize = 14.sp,
-                color = Navy.Mute,
-            )
+        TextButton(onClick = onImport) { Text("+ ייבוא קובץ", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Navy.Accent) }
+    }
+    if (count > 0) {
+        Text(
+            formatSize(totalBytes) + (freeBytes?.let { " · ${formatSize(it)} פנויים" } ?: ""),
+            fontSize = 14.sp,
+            color = Navy.Mute,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        )
+    }
+}
+
+/** Progress / result of importing a file (shown above the list). */
+@Composable
+fun ImportCard(state: com.tzipdvir.haklatot.importer.ImportState, onDismiss: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Navy.Surface2)
+            .padding(14.dp),
+    ) {
+        when (state) {
+            is com.tzipdvir.haklatot.importer.ImportState.Running -> {
+                Text("מייבא את \"${state.name}\"… ${ltr("${state.percent}%")}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { state.percent / 100f },
+                    color = Navy.Accent,
+                    trackColor = Navy.Line,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+                Text("ממיר ל-MP3. אפשר להמשיך להשתמש באפליקציה.", fontSize = 13.sp, color = Navy.Mute, modifier = Modifier.padding(top = 6.dp))
+            }
+            is com.tzipdvir.haklatot.importer.ImportState.Done -> {
+                Text("✓ \"${state.name}\" יובא לרשימה. לתמלול: פתח אותו ולחץ \"תמלל\".", fontSize = 15.sp)
+                TextButton(onClick = onDismiss) { Text("סגור", color = Navy.Accent) }
+            }
+            is com.tzipdvir.haklatot.importer.ImportState.Failed -> {
+                Text("הייבוא של \"${state.name}\" לא הצליח: ${state.message}", fontSize = 15.sp, color = Navy.Rec)
+                TextButton(onClick = onDismiss) { Text("סגור", color = Navy.Accent) }
+            }
         }
     }
 }
@@ -252,6 +288,7 @@ fun RecordingRow(
             Text(rec.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${formatDate(rec.dateMillis)} · ${formatSize(rec.sizeBytes)}", fontSize = 14.sp, color = Navy.Mute)
             if (rec.recovered) Text("שוחזרה אחרי קריסה", fontSize = 13.sp, color = Navy.Accent, fontWeight = FontWeight.SemiBold)
+            if (rec.imported) Text("מיובא", fontSize = 13.sp, color = Navy.Mute, fontWeight = FontWeight.SemiBold)
             rec.stopReason?.label?.let { Text(it, fontSize = 13.sp, color = Navy.Accent, fontWeight = FontWeight.SemiBold) }
             transcriptLabel?.let { Text(it, fontSize = 13.sp, color = Navy.Accent, fontWeight = FontWeight.SemiBold) }
             rec.noiseDb?.let {
