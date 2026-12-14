@@ -7,8 +7,10 @@ package com.tzipdvir.haklatot.transcribe
  */
 object Mp3Splitter {
 
-    /** One piece of the recording and the time (ms) where it starts. */
-    class Piece(val bytes: ByteArray, val startMs: Long)
+    /** One piece of the recording and the times (ms) where it starts and ends. */
+    class Piece(val bytes: ByteArray, val startMs: Long, val endMs: Long) {
+        val durationMs get() = endMs - startMs
+    }
 
     /**
      * @param durationMs total length of the recording (used to convert bytes to time).
@@ -18,7 +20,7 @@ object Mp3Splitter {
         if (data.isEmpty()) return emptyList()
         val bytesPerMs = data.size.toDouble() / durationMs.coerceAtLeast(1)
         val target = minOf(maxPieceBytes.toLong(), (maxPieceMs * bytesPerMs).toLong()).toInt().coerceAtLeast(64 * 1024)
-        if (data.size <= target) return listOf(Piece(data, 0))
+        if (data.size <= target) return listOf(Piece(data, 0, durationMs))
 
         val pieces = mutableListOf<Piece>()
         var start = firstFrame(data, 0) ?: 0
@@ -26,7 +28,7 @@ object Mp3Splitter {
             var end = if (data.size - start <= target) data.size else (firstFrame(data, start + target) ?: data.size)
             // Avoid a tiny last piece (under a minute): merge it into this one if the size allows.
             if (end < data.size && (data.size - end) < (60_000 * bytesPerMs) && (data.size - start) <= maxPieceBytes) end = data.size
-            pieces += Piece(data.copyOfRange(start, end), (start / bytesPerMs).toLong())
+            pieces += Piece(data.copyOfRange(start, end), (start / bytesPerMs).toLong(), (end / bytesPerMs).toLong())
             start = end
         }
         return pieces

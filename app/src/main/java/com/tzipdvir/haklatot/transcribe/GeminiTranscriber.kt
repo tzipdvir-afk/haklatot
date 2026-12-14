@@ -20,8 +20,17 @@ class TranscribeException(message: String) : Exception(message)
  */
 class GeminiTranscriber(private val apiKey: String, private val vocabulary: List<String>) {
 
+    /**
+     * The text of one piece and why the model stopped writing.
+     * [complete] is false when the answer was cut off (e.g. the output length limit was reached) –
+     * then part of the piece is missing from the text.
+     */
+    class Result(val text: String, val finishReason: String) {
+        val complete get() = finishReason.isEmpty() || finishReason == "STOP"
+    }
+
     /** Transcribes one MP3 piece (must be under ~14 MB and under 1 hour). Retries busy/temporary errors. */
-    suspend fun transcribe(mp3: ByteArray): String {
+    suspend fun transcribe(mp3: ByteArray): Result {
         var lastError: TranscribeException? = null
         for (attempt in 0 until MAX_ATTEMPTS) {
             if (attempt > 0) delay(RETRY_WAIT_MS * attempt)
@@ -38,7 +47,7 @@ class GeminiTranscriber(private val apiKey: String, private val vocabulary: List
 
     private class RetryableException(message: String) : Exception(message)
 
-    private fun request(mp3: ByteArray): String {
+    private fun request(mp3: ByteArray): Result {
         val config = JSONObject().put(
             "audioTranscriptionConfig",
             JSONObject()
@@ -96,10 +105,11 @@ class GeminiTranscriber(private val apiKey: String, private val vocabulary: List
     }
 
     /** Takes the text parts of the answer; if there are none, rebuilds the text from the word list. */
-    private fun parse(body: String): String {
+    private fun parse(body: String): Result {
         val root = JSONObject(body)
         val candidate = root.optJSONArray("candidates")?.optJSONObject(0)
             ?: throw TranscribeException("גוגל לא החזיר תמלול (ייתכן שהקטע נחסם או ריק).")
+        val finishReason = candidate.optString("finishReason")
         val parts = candidate.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
         val text = StringBuilder()
         val fromWords = StringBuilder()
@@ -112,7 +122,7 @@ class GeminiTranscriber(private val apiKey: String, private val vocabulary: List
                 }
             }
         }
-        return (text.ifBlank { fromWords }).toString().trim()
+        return Result((text.ifBlank { fromWords }).toString().trim(), finishReason)
     }
 
     /** Lets the base64 stream be closed (to flush it) without closing the network stream under it. */
