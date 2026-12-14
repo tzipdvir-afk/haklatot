@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -75,7 +76,7 @@ fun TranscriptPanel(
                 if (state is TranscribeState.Done) Text("✓ התמלול מוכן", fontSize = 15.sp, color = Navy.Accent, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = onOpen, colors = accentButton()) { Text("הצג תמלול", fontSize = 16.sp) }
-                    TextButton(onClick = onStart) { Text("תמלל מחדש", color = Navy.Mute) }
+                    OutlinedButton(onClick = onStart) { Text("תמלל מחדש", fontSize = 16.sp, color = Navy.Ink) }
                 }
                 if (state is TranscribeState.Failed) Text(state.message, fontSize = 14.sp, color = Navy.Rec)
             }
@@ -102,8 +103,19 @@ fun TranscriptScreen(
     onShare: () -> Unit,
     onBack: () -> Unit,
     onSummarize: (SummaryKind) -> Unit,
+    onRetranscribe: () -> Unit,
 ) {
     var summaryMenu by remember { mutableStateOf(false) }
+    var confirmRedo by remember { mutableStateOf(false) }
+    if (confirmRedo) {
+        AlertDialog(
+            onDismissRequest = { confirmRedo = false },
+            title = { Text("לתמלל מחדש?") },
+            text = { Text("ההקלטה תישלח שוב לתמלול. התמלול הנוכחי יוחלף בחדש כשהוא יסתיים.") },
+            confirmButton = { Button(onClick = { confirmRedo = false; onRetranscribe() }, colors = accentButton()) { Text("תמלל מחדש") } },
+            dismissButton = { TextButton(onClick = { confirmRedo = false }) { Text("ביטול") } },
+        )
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("→ חזרה", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Navy.Accent) }
@@ -112,6 +124,7 @@ fun TranscriptScreen(
             TextButton(onClick = onShare) { Text("שתף", fontSize = 16.sp, color = Navy.Ink) }
         }
         Text("תמלול: $title", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(vertical = 6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
         Box {
             Button(onClick = { summaryMenu = true }, colors = accentButton()) { Text("✨ סכם ב-Claude", fontSize = 16.sp) }
             DropdownMenu(expanded = summaryMenu, onDismissRequest = { summaryMenu = false }) {
@@ -122,6 +135,9 @@ fun TranscriptScreen(
                     )
                 }
             }
+        }
+        Spacer(Modifier.size(10.dp))
+        OutlinedButton(onClick = { confirmRedo = true }) { Text("תמלל מחדש", fontSize = 16.sp, color = Navy.Ink) }
         }
         Spacer(Modifier.height(8.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {

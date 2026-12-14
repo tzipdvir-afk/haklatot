@@ -216,6 +216,11 @@ class MainActivity : ComponentActivity() {
                                 onShare = { shareTranscript(shownTranscript) },
                                 onBack = { transcriptView = null },
                                 onSummarize = { summarizeWithClaude(shownTranscript, it) },
+                                onRetranscribe = {
+                                    transcriptView = null
+                                    startTranscription(shownTranscript)
+                                    infoMessage = "התמלול של \"${shownTranscript.title}\" מתחיל מחדש. ההתקדמות מוצגת במסך ההשמעה של ההקלטה."
+                                },
                             )
                         }
                     } else if (open != null) {
