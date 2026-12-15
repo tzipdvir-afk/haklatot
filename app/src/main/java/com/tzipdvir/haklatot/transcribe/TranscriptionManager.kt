@@ -161,6 +161,20 @@ object TranscriptionManager {
         val sentAt = System.currentTimeMillis()
         val r = try {
             t.transcribe(piece.bytes)
+        } catch (e: GeminiTranscriber.ServerException) {
+            // Google's server kept failing on this piece: try it again in two halves.
+            pacer.sent(piece.durationMs, sentAt)
+            if (piece.durationMs > MIN_SERVER_SPLIT_MS && depth < MAX_DEPTH) {
+                val halves = Mp3Splitter.split(piece.bytes, piece.durationMs, piece.durationMs / 2 + 1000, PIECE_BYTES)
+                    .map { Mp3Splitter.Piece(it.bytes, piece.startMs + it.startMs, piece.startMs + it.endMs) }
+                if (halves.size > 1) {
+                    EventLog.add("שגיאת שרת על קטע ${clock(piece.startMs)}–${clock(piece.endMs)} – מנסה בשני חצאים")
+                    return halves.flatMap { transcribeFully(t, it, depth + 1, pacer, usage, onWait) }
+                }
+            }
+            throw TranscribeException(
+                "השרת של גוגל נכשל שוב ושוב בקטע ${clock(piece.startMs)}–${clock(piece.endMs)}. נסה שוב מאוחר יותר. (${e.message})"
+            )
         } finally {
             pacer.sent(piece.durationMs, sentAt)
         }
@@ -220,5 +234,8 @@ object TranscriptionManager {
 
     /** A cut-off piece is re-split while it is longer than this, at most [MAX_DEPTH] times. */
     private const val MIN_RETRY_MS = 70 * 1000L
+
+    /** Server errors on pieces longer than this are retried in halves. */
+    private const val MIN_SERVER_SPLIT_MS = 150 * 1000L
     private const val MAX_DEPTH = 3
 }

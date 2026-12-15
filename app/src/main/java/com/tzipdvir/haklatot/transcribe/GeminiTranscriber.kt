@@ -2,6 +2,7 @@ package com.tzipdvir.haklatot.transcribe
 
 import android.util.Base64
 import android.util.Base64OutputStream
+import com.tzipdvir.haklatot.data.EventLog
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,22 +43,31 @@ class GeminiTranscriber(
 
     /** Transcribes one MP3 piece. Retries busy/temporary errors and per-minute limits. */
     suspend fun transcribe(mp3: ByteArray): Result {
-        var lastError: TranscribeException? = null
+        var lastError: Exception? = null
         for (attempt in 0 until MAX_ATTEMPTS) {
             try {
                 return request(mp3)
             } catch (e: RetryableException) {
-                lastError = TranscribeException(e.message ?: "שגיאה זמנית בשרת של גוגל")
-                delay(e.waitMs)
+                EventLog.add("ניסיון ${attempt + 1}: ${e.message}")
+                lastError = if (e.serverError) ServerException(e.message ?: "שגיאת שרת של גוגל")
+                else TranscribeException(e.message ?: "שגיאה זמנית בשרת של גוגל")
+                if (attempt < MAX_ATTEMPTS - 1) delay(e.waitMs * (attempt + 1))
             } catch (e: IOException) {
-                lastError = TranscribeException("בעיית חיבור לאינטרנט. בדוק את החיבור ונסה שוב.")
-                delay(RETRY_WAIT_MS * (attempt + 1))
+                EventLog.add("ניסיון ${attempt + 1}: תקלת רשת: ${e.javaClass.simpleName}: ${e.message}")
+                lastError = TranscribeException("בעיית חיבור לאינטרנט (או שגוגל לא ענתה בזמן). בדוק את החיבור ונסה שוב.")
+                if (attempt < MAX_ATTEMPTS - 1) delay(RETRY_WAIT_MS * (attempt + 1))
             }
         }
         throw lastError ?: TranscribeException("התמלול לא הצליח.")
     }
 
-    private class RetryableException(message: String, val waitMs: Long) : Exception(message)
+    /**
+     * Google's server failed on this piece several times (5xx). Often it is the piece's length
+     * (processing took too long), so the caller tries again with smaller pieces.
+     */
+    class ServerException(message: String) : Exception(message)
+
+    private class RetryableException(message: String, val waitMs: Long, val serverError: Boolean = false) : Exception(message)
     private class UnsupportedConfigException : Exception()
 
     private fun request(mp3: ByteArray): Result = try {
@@ -117,6 +127,7 @@ class GeminiTranscriber(
 
     private fun errorFor(code: Int, body: String): Exception {
         val detail = runCatching { JSONObject(body).getJSONObject("error").optString("message") }.getOrNull().orEmpty()
+        if (code !in 500..599) EventLog.add("גוגל החזיר $code ($model): ${detail.take(200).ifBlank { body.take(200) }}")
         return when (code) {
             400 -> when {
                 detail.contains("API key", ignoreCase = true) -> TranscribeException("מפתח ה-API לא תקין. בדוק אותו בהגדרות.")
@@ -131,7 +142,11 @@ class GeminiTranscriber(
             429 -> if (body.contains("PerDay", ignoreCase = true) || detail.contains("per day", ignoreCase = true))
                 DailyQuotaException("המכסה היומית של גוגל לתמלול נגמרה.")
             else RetryableException("הגעת למגבלת הקצב של גוגל (לדקה).", 65_000)
-            in 500..599 -> RetryableException("השרת של גוגל עמוס או לא זמין כרגע. נסה שוב מאוחר יותר.", RETRY_WAIT_MS)
+            in 500..599 -> RetryableException(
+                "השרת של גוגל החזיר שגיאה $code ($model): ${detail.take(160).ifBlank { "ללא פירוט" }}",
+                RETRY_WAIT_MS,
+                serverError = true,
+            )
             else -> TranscribeException("שגיאה $code מגוגל: $detail")
         }
     }
