@@ -62,7 +62,12 @@ fun TranscriptPanel(
                     CircularProgressIndicator(Modifier.size(22.dp), color = Navy.Accent, strokeWidth = 3.dp)
                     Spacer(Modifier.size(12.dp))
                     Text(
-                        if (state.total <= 1) "מתמלל… (כמה דקות)" else "מתמלל חלק ${state.part} מתוך ${state.total}…",
+                        when {
+                            state.total == 0 -> "מתכונן…"
+                            state.waiting -> "חלק ${state.part} מתוך ${state.total}: ממתין לפני השליחה (מגבלת הקצב של גוגל)…"
+                            state.total == 1 -> "מתמלל… (כמה דקות)"
+                            else -> "מתמלל חלק ${state.part} מתוך ${state.total}…"
+                        },
                         fontSize = 16.sp,
                     )
                 }
@@ -76,7 +81,9 @@ fun TranscriptPanel(
                 if (state is TranscribeState.Done) Text("✓ התמלול מוכן", fontSize = 15.sp, color = Navy.Accent, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = onOpen, colors = accentButton()) { Text("הצג תמלול", fontSize = 16.sp) }
-                    OutlinedButton(onClick = onStart) { Text("תמלל מחדש", fontSize = 16.sp, color = Navy.Ink) }
+                    OutlinedButton(onClick = onStart) {
+                        Text(if (state is TranscribeState.Failed && state.resumable) "המשך תמלול" else "תמלל מחדש", fontSize = 16.sp, color = Navy.Ink)
+                    }
                 }
                 if (state is TranscribeState.Failed) Text(state.message, fontSize = 14.sp, color = Navy.Rec)
             }
@@ -84,7 +91,14 @@ fun TranscriptPanel(
                 if (state is TranscribeState.Failed) Text(state.message, fontSize = 15.sp, color = Navy.Rec)
                 Text("ההקלטה תישלח לשירות התמלול של גוגל, והטקסט יישמר בטלפון כקובץ.", fontSize = 13.sp, color = Navy.Mute)
                 Button(onClick = onStart, colors = accentButton()) {
-                    Text(if (state is TranscribeState.Failed) "נסה שוב" else "תמלל את ההקלטה", fontSize = 16.sp)
+                    Text(
+                        when {
+                            state is TranscribeState.Failed && state.resumable -> "המשך תמלול"
+                            state is TranscribeState.Failed -> "נסה שוב"
+                            else -> "תמלל את ההקלטה"
+                        },
+                        fontSize = 16.sp,
+                    )
                 }
             }
         }

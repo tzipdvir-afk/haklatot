@@ -16,6 +16,11 @@ class TranscribeSettings(context: Context) {
 
     val hasKey: Boolean get() = apiKey.isNotBlank()
 
+    /** Transcription model chosen by the user; empty = automatic (Transcribe 1 if available). */
+    var model: String
+        get() = prefs.getString(KEY_MODEL, "").orEmpty()
+        set(v) { prefs.edit().putString(KEY_MODEL, v).apply() }
+
     /** Terms that help the model spell special words correctly (one per line). */
     var vocabularyText: String
         get() = prefs.getString(KEY_VOCAB, null) ?: DEFAULT_VOCABULARY.joinToString("\n")
@@ -27,6 +32,7 @@ class TranscribeSettings(context: Context) {
     companion object {
         private const val KEY_API = "api_key"
         private const val KEY_VOCAB = "vocabulary"
+        private const val KEY_MODEL = "model"
 
         /** Gemini allows up to 1,000 terms; it works best with about 100. */
         const val MAX_TERMS = 150

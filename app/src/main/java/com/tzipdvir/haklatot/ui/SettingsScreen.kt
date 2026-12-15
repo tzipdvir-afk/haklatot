@@ -139,6 +139,8 @@ fun SettingsScreen(
         )
         TextButton(onClick = onResetVocabulary) { Text("החזר לרשימה המקורית") }
 
+        TranscribeModelAndUsage()
+
         HorizontalDivider()
 
         Text("סוללה (חשוב בסמסונג)", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
