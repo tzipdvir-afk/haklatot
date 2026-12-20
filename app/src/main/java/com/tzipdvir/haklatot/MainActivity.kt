@@ -130,7 +130,6 @@ class MainActivity : ComponentActivity() {
     private var waveform by mutableStateOf<ByteArray?>(null)
     private var infoMessage by mutableStateOf<String?>(null)
     private var askMicPermission by mutableStateOf(false)
-    private var confirmCrash by mutableStateOf(false)
 
     // Names, search, list management
     private var nameType by mutableStateOf<String?>(null)
@@ -822,11 +821,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    if (status.recording) {
-                        TextButton(onClick = { confirmCrash = true }) {
-                            Text("סימולציית קריסה (בדיקה)", color = MaterialTheme.colorScheme.error)
-                        }
-                    }
                     infoMessage?.let {
                         Card(
                             Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -926,23 +920,6 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        if (confirmCrash) {
-            AlertDialog(
-                onDismissRequest = { confirmCrash = false },
-                title = { Text("סימולציית קריסה") },
-                text = {
-                    Text(
-                        "האפליקציה תיסגר מיד, כאילו קרסה, באמצע ההקלטה.\n\n" +
-                            "אחר כך פתח אותה שוב: ההקלטה אמורה להופיע ברשימה עם הסימון \"שוחזרה אחרי קריסה\", " +
-                            "ולהישמע עד הרגע הזה."
-                    )
-                },
-                confirmButton = {
-                    Button(onClick = { Process.killProcess(Process.myPid()) }) { Text("סגור בכוח") }
-                },
-                dismissButton = { TextButton(onClick = { confirmCrash = false }) { Text("ביטול") } },
-            )
-        }
 
         if (askInstallPermission) {
             AlertDialog(

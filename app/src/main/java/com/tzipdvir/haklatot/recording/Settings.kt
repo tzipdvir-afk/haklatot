@@ -38,9 +38,13 @@ class RecorderSettings(context: Context) {
 
         /**
          * A second counts as "sound" if its loudest 100 ms is above this level (dBFS).
-         * TEMPORARY value – to be set from real classroom measurements (see noise level in the list).
+         * Set from real lessons on the Galaxy A26 (Nov 2026): the quietest 10% of seconds during
+         * lessons measured -34, -33, -29 and -20 dB. -40 stays clearly below all of them, so pauses
+         * in a lesson never count as silence; a silent room after the lesson is quieter than that.
+         * If the room itself is noisier than -40 (air conditioner), auto-stop simply never triggers
+         * – the safe direction: the recording continues.
          */
-        const val SILENCE_THRESHOLD_DB = -45.0
+        const val SILENCE_THRESHOLD_DB = -40.0
         const val SILENCE_WARN_MS = 5 * 60 * 1000L
         const val SILENCE_STOP_MS = 6 * 60 * 1000L
 

@@ -291,10 +291,6 @@ fun RecordingRow(
             if (rec.imported) Text("מיובא", fontSize = 13.sp, color = Navy.Mute, fontWeight = FontWeight.SemiBold)
             rec.stopReason?.label?.let { Text(it, fontSize = 13.sp, color = Navy.Accent, fontWeight = FontWeight.SemiBold) }
             transcriptLabel?.let { Text(it, fontSize = 13.sp, color = Navy.Accent, fontWeight = FontWeight.SemiBold) }
-            rec.noiseDb?.let {
-                // Temporary diagnostic, for choosing the silence threshold.
-                Text("רעש רקע: ${ltr("$it dB")}", fontSize = 12.sp, color = Navy.Mute.copy(alpha = 0.8f))
-            }
         }
         Spacer(Modifier.width(8.dp))
         Text(formatDuration(rec.durationMs), fontSize = 17.sp, fontWeight = FontWeight.Bold)
